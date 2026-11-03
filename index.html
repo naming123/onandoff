@@ -58,6 +58,10 @@ button{cursor:pointer}
 .top{display:flex;align-items:center;gap:10px;padding:14px 18px 10px;background:var(--paper);flex:none}
 .top h2{font-size:18px;margin:0;flex:1;min-width:0}
 .top .back{border:0;background:none;padding:6px;margin-left:-6px;font-size:20px;line-height:1}
+.curow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.curow b{width:44px;font-size:13px}
+.curow select{width:auto;padding:6px 8px;font-size:13px}
+.fbjump{border:0;background:var(--off);color:var(--off-ink);font-weight:700;font-size:13px;border-radius:999px;padding:5px 12px}
 .badge-test{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--off);border:1px solid var(--off);border-radius:999px;padding:2px 8px}
 .body{flex:1;overflow-y:auto;padding:4px 18px 24px;display:flex;flex-direction:column;gap:14px;min-height:0}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -219,9 +223,10 @@ table.t th{color:var(--muted);font-weight:500}
         <li>추천에서 마음에 드는 리듬의 상대에게 관심을 보내세요</li>
         <li>익명 채팅에서 오프피크 약속을 잡아 보세요</li>
         <li>약속에 온콜 변경을 눌러 보세요</li>
-        <li>멤버십 가격을 보고 피드백을 남겨 주세요</li>
+        <li style="color:var(--off);font-weight:700">멤버십 가격을 보고 피드백을 남겨 주세요 <span class="tag o" style="font-weight:700">꼭</span></li>
       </ol>
     </div>
+    <p class="small" style="margin:0">피드백은 어느 화면에서든 오른쪽 위 <b style="color:var(--off)">피드백</b> 버튼으로 바로 남길 수 있어요.</p>
     <p class="small">팀: 오승민 · 심채영 · 정연우 · 기업가정신과기술창업</p>
   </aside>
   <main class="phone" id="app" aria-live="polite"></main>
@@ -254,6 +259,30 @@ const TPL = {
   lab:{name:'비정형 연구형',sub:'화·목 실험 야간 · 토 데이터 정리',kind:'week',codes:['휴','근','실','근','실','근','유'],days:['lSun','lWk','lExp','lWk','lExp','lWk','lSat']},
   flex:{name:'유연근무형',sub:'11–18시 근무 · 주말 휴무',kind:'week',codes:['휴','근','근','근','근','근','휴'],days:['xWe','xWk','xWk','xWk','xWk','xWk','xWe']}
 };
+
+/* ===================== 리듬 블록 고치는 곳 (팀용) =====================
+   위 DAY·TPL: 하루 24글자로 직접 그린 리듬 (W 근무 · S 수면 · O 오프).
+   아래 EASY_TPL: 출근 시각과 근무 시간만 적으면 수면·오프를 자동 계산해서 리듬 목록에 추가돼요.
+     days 한 칸 = 하루.  [출근 시각(0~23), 근무 시간]  또는  null(휴무)
+     mode:'cycle' = N일마다 반복 (days 개수가 주기) · mode:'week' = 월~일 7칸 고정
+     bed = 평소 잠드는 시각, sleep = 수면 시간.  야간 근무가 아침에 끝나면 퇴근 뒤 자는 것으로 계산해요.
+   예) 경찰 4조 2교대를 추가하려면 아래 주석(//)을 지우세요.                                   */
+const EASY_TPL = {
+  // police:{name:'경찰 4조 2교대',sub:'주간 09–18 · 야간 18–09 · 비 · 휴',mode:'cycle',days:[[9,9],[18,15],null,null],bed:0,sleep:7},
+};
+function normDays(c){const n=c.mode==='week'?7:(c.len||c.days.length);const d=(c.days||[]).map(x=>x==null?{off:true,start:9,len:9}:Array.isArray(x)?{off:false,start:x[0],len:x[1]}:x);while(d.length<n)d.push({off:true,start:9,len:9});return d.slice(0,n)}
+function buildCustom(c,prefix){
+  const days=normDays(c),n=days.length,R=3,T=n*24*R,a=new Array(T).fill('O');
+  for(let r=0;r<R;r++)days.forEach((x,d)=>{if(x.off)return;for(let h=0;h<x.len;h++){const i=(r*n+d)*24+x.start+h;if(i<T)a[i]='W'}});
+  for(let i=1;i<T;i++){if(a[i-1]==='W'&&a[i]!=='W'){const e=i%24;if(e>=3&&e<=12){for(let k=1;k<=c.sleep&&i+k<T;k++){if(a[i+k]==='W')break;a[i+k]='S'}}}}
+  for(let day=0;day<n*R;day++){const s0=day*24+c.bed;let has=false;for(let k=-5;k<c.sleep;k++){const i=s0+k;if(i>=0&&i<T&&a[i]==='S'){has=true;break}}if(has)continue;for(let k=0;k<c.sleep;k++){const i=s0+k;if(i>=T||a[i]==='W')break;a[i]='S'}}
+  const keys=[],codes=[];
+  days.forEach((x,d)=>{const st=(n+d)*24,k=prefix+d;DAY[k]=a.slice(st,st+24).join('');keys.push(k);codes.push(x.off?'휴':x.start<11?'주':x.start<17?'오':'야')});
+  if(c.mode==='week')return{name:'직접 만든 리듬',sub:'요일마다 근무 시간을 직접 정함',kind:'week',codes:[codes[6]].concat(codes.slice(0,6)),days:[keys[6]].concat(keys.slice(0,6))};
+  return{name:'직접 만든 리듬',sub:`${n}일마다 반복 · 직접 정함`,kind:'cycle',codes,days:keys}}
+Object.entries(EASY_TPL).forEach(([k,c])=>{TPL[k]=Object.assign(buildCustom(c,k+'_'),{name:c.name,sub:c.sub||''})});
+const CUSTOM_DEFAULT=()=>({mode:'cycle',len:4,days:[{off:false,start:9,len:9},{off:false,start:9,len:9},{off:true,start:9,len:9},{off:true,start:9,len:9}],bed:0,sleep:7});
+function customSummary(c){if(!c)return'';const lab=i=>c.mode==='week'?['월','화','수','목','금','토','일'][i]:'';return (c.mode==='week'?'요일 고정 ':`${c.len}일 주기 `)+normDays(c).map((x,i)=>lab(i)+(x.off?'휴':`${String(x.start).padStart(2,'0')}시${x.len}h`)).join('/')+` · ${c.bed}시 취침 ${c.sleep}h`}
 const REST = new Set(['휴','비','유']);
 const WD = ['일','월','화','수','목','금','토'];
 const NOW = new Date();
@@ -334,13 +363,13 @@ function adminData(){return{src:'이 브라우저에 저장된 응답 (모든 �
 
 /* ---------- test accounts: kept only in this browser ---------- */
 const FRESH_ME=()=>({nick:'',want:'상관없음',group:'',job:'',doc:'',file:'',verified:false,tpl:'',todayIdx:0,tags:{},vals:{}});
-const FRESH_FB=()=>({by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false});
+const FRESH_FB=()=>({name:'',ref:'',refEtc:'',by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false});
 let AUTH={id:'',mode:'login',err:''};
 async function hashPw(id,pw){const s=id+'::onoff::'+pw;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return'x'+h}}
 function snapshot(){return{me:S.me,matches:S.matches,quiet:S.quiet,steps:S.steps,plans:S.plans,fbDone:S.fbDone,fb:FB,screen:S.screen,prev:S.prev,cur:S.cur,startedAt:S.startedAt}}
 function persist(){if(!ACC)return;const all=LS.get('onoff.accounts',{});if(!all[ACC])return;all[ACC].state=snapshot();all[ACC].updatedAt=Date.now();LS.set('onoff.accounts',all)}
 function applyState(st){st=st||{};
-  S.me=Object.assign(FRESH_ME(),st.me||{});S.matches=st.matches||{};S.quiet=st.quiet!==false;S.steps=st.steps||{};S.plans=st.plans||[];S.fbDone=st.fbDone||false;FB=Object.assign(FRESH_FB(),st.fb||{});S.cur=st.cur||null;S.prev=st.prev||[];S.startedAt=st.startedAt||Date.now();
+  S.me=Object.assign(FRESH_ME(),st.me||{});syncCustom();S.matches=st.matches||{};S.quiet=st.quiet!==false;S.steps=st.steps||{};S.plans=st.plans||[];S.fbDone=st.fbDone||false;FB=Object.assign(FRESH_FB(),st.fb||{});S.cur=st.cur||null;S.prev=st.prev||[];S.startedAt=st.startedAt||Date.now();
   let scr=st.screen||'start';
   // settle what was still waiting on a timer when the page was closed
   if(S.steps.signup&&!S.me.verified)S.me.verified=true;
@@ -349,6 +378,7 @@ function applyState(st){st=st||{};
   if(!S.me.tpl&&['off','rec','detail','chats','chat','plan','me'].includes(scr))scr=S.me.group?'rhythm':'start';
   if(scr==='login')scr='start';
   S.screen=scr;S.sheet=null;S.toast=null}
+function syncCustom(){if(S.me.custom){S.me.custom.days=normDays(S.me.custom);TPL.custom=buildCustom(S.me.custom,'cus')}else{delete TPL.custom}}
 function missSignup(){const m=S.me;return[[m.nick.trim(),'닉네임'],[m.group,'직군'],[m.job,'세부 직종'],[m.doc,'서류 종류']].filter(x=>!x[0]).map(x=>x[1])}
 function login(id){ACC=id;LS.set('onoff.current',id);const all=LS.get('onoff.accounts',{});applyState(all[id]&&all[id].state);render(true)}
 function logout(){persist();ACC=null;LS.del('onoff.current');applyState(null);S.screen='login';AUTH={id:'',mode:'login',err:''};render(true)}
@@ -367,7 +397,7 @@ async function doAuth(){const idEl=document.getElementById('auth_id'),pwEl=docum
 const $app=document.getElementById('app');
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function go(s,opt){if(S.screen!==s)S.prev.push(S.screen);S.screen=s;if(opt&&opt.cur)S.cur=opt.cur;S.sheet=null;render(true)}
-function back(){S.screen=S.prev.pop()||'off';S.sheet=null;render(true)}
+function back(){S.screen=S.prev.pop()||(ACC?(S.me.tpl?'off':'start'):'login');S.sheet=null;render(true)}
 let toastT=null;
 function toast(t){S.toast=t;render();clearTimeout(toastT);toastT=setTimeout(()=>{S.toast=null;render()},2600)}
 function later(ms,fn){setTimeout(()=>{fn();render()},ms)}
@@ -376,16 +406,26 @@ function track(p,d){const s=dayStr(p,d);let h='';for(let i=0;i<24;i++){h+=`<i cl
 function cmpTrack(a,b,d){const x=dayStr(a,d),y=dayStr(b,d);let h='';for(let i=0;i<24;i++){const m=x[i]==='O',t=y[i]==='O';h+=`<i class="${m&&t?'both':(m?'me':'')+' '+(t?'them':'')}${d===0&&i<=NOWH?' past':''}"></i>`}return`<div class="cmp" aria-hidden="true">${h}</div>`}
 function axis(){return`<div class="axis-row"><span></span><div class="axis"><span style="left:0">0시</span><span style="left:25%">6시</span><span style="left:50%">12시</span><span style="left:75%">18시</span><span style="left:100%">24시</span></div></div>`}
 function weClass(d){const w=dateOf(d).getDay();return w===0||w===6?'we':''}
-function top(title,opt){opt=opt||{};return`<header class="top">${opt.back?'<button class="back" data-act="back" aria-label="뒤로">←</button>':''}<h2>${title}</h2><span class="badge-test">TEST</span></header>`}
+function fbBtn(){return S.screen==='feedback'?'':'<button class="fbjump" data-act="go" data-v="feedback">피드백</button>'}
+function top(title,opt){opt=opt||{};return`<header class="top">${opt.back?'<button class="back" data-act="back" aria-label="뒤로">←</button>':''}<h2>${title}</h2>${fbBtn()}<span class="badge-test">TEST</span></header>`}
 function tabs(cur){const unread=Object.values(S.matches).some(m=>m.unread);const t=[['off','OFF','오프'],['rec','MATCH','추천'],['chats','CHAT','대화'],['me','ME','내 정보']];
   return`<nav class="tabs" aria-label="메인 메뉴">${t.map(x=>`<button data-act="tab" data-v="${x[0]}" ${cur===x[0]?'aria-current="page"':''}><span class="ic">${x[1]}</span>${x[2]}${x[0]==='chats'&&unread?'<span class="dot" aria-label="새 메시지"></span>':''}</button>`).join('')}</nav>`}
 function recs(){const me=S.me;return C.filter(c=>me.want==='상관없음'||(me.want==='여성'?c.g==='F':c.g==='M')).map(c=>Object.assign({c},match(me,c))).sort((a,b)=>b.score-a.score).slice(0,5)}
 function chip(act,v,on,label){return`<button class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on?'true':'false'}">${esc(label||v)}</button>`}
 
+function customEditor(){const c=S.me.custom,n=c.mode==='week'?7:c.len,lab=i=>c.mode==='week'?['월','화','수','목','금','토','일'][i]:`${i+1}일차`,HRS=Array.from({length:24},(_,h)=>h),pad=h=>String(h).padStart(2,'0');
+  return`<div class="card" style="gap:12px"><h3>내 리듬 직접 만들기</h3>
+  <div class="sec">반복 방식</div><div class="chips">${chip('cuMode','cycle',c.mode==='cycle','N일마다 반복')}${chip('cuMode','week',c.mode==='week','요일마다 고정')}</div>
+  ${c.mode==='cycle'?`<div class="sec">며칠마다 반복되나요?</div><div class="chips">${[2,3,4,5,6,7,8,9,10,12,14].map(k=>chip('cuLen',String(k),c.len===k,k+'일')).join('')}</div>`:''}
+  <div class="sec">하루씩 정하기</div>
+  ${Array.from({length:n},(_,i)=>{const d=c.days[i];return`<div class="curow"><b>${lab(i)}</b>${chip('cuOff',i+'|0',!d.off,'근무')}${chip('cuOff',i+'|1',d.off,'휴무')}${d.off?'':`<select id="cuS_${i}" aria-label="${lab(i)} 출근 시각">${HRS.map(h=>`<option value="${h}" ${d.start===h?'selected':''}>${pad(h)}시 출근</option>`).join('')}</select><select id="cuL_${i}" aria-label="${lab(i)} 근무 시간">${[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(h=>`<option value="${h}" ${d.len===h?'selected':''}>${h}시간</option>`).join('')}</select>`}</div>`}).join('')}
+  <div class="sec">잠</div><div class="curow"><select id="cuBed" aria-label="평소 잠드는 시각">${[20,21,22,23,0,1,2,3].map(h=>`<option value="${h}" ${c.bed===h?'selected':''}>${pad(h)}시에 잠</option>`).join('')}</select><select id="cuSleep" aria-label="수면 시간">${[5,6,7,8,9,10].map(h=>`<option value="${h}" ${c.sleep===h?'selected':''}>${h}시간 잠</option>`).join('')}</select></div>
+  <p class="tiny muted" style="margin:0">야간 근무가 아침에 끝나면 퇴근 뒤에 자는 것으로 자동 계산해요. 아래 미리보기에서 바로 확인할 수 있어요.</p></div>`}
+
 /* ---------- screens ---------- */
 const V = {};
 V.start=()=>`<div class="body"><div class="hero">
-  <div class="row between"><div class="logo">ON <b>&amp;</b> OFF</div><span class="badge-test">TEST</span></div>
+  <div class="row between"><div class="logo">ON <b>&amp;</b> OFF</div><div class="row">${fbBtn()}<span class="badge-test">TEST</span></div></div>
   <h1>우리의 시차를 이해하는 사람을 만납니다</h1>
   <div class="vp">
     <div><span class="n">01</span><p style="margin:0"><b>해명 없는 만남</b><span>내 근무 패턴과 수면 시간을 알고 수락한 사람만 연결해요</span></p></div>
@@ -410,6 +450,7 @@ V.login=()=>{const a=AUTH,su=a.mode==='signup';return`<div class="body"><div cla
     <button class="btn off" type="submit">${su?'계정 만들고 시작하기':'로그인'}</button>
   </form>
   <button class="btn ghost" data-act="authMode">${su?'이미 계정이 있어요 · 로그인':'처음이에요 · 테스트 계정 만들기'}</button>
+  <button class="btn ghost" data-act="go" data-v="feedback" style="border-color:var(--off);color:var(--off)">로그인 없이 바로 피드백 남기기</button>
 </div></div>`};
 
 V.signup=()=>{const m=S.me;const ok=m.nick.trim()&&m.group&&m.job&&m.doc;return top('가입하기',{back:1})+`<div class="body">
@@ -438,9 +479,12 @@ V.verify=()=>{const v=S.me.verified;return top('서류 심사')+`<div class="bod
 
 V.rhythm=()=>{const m=S.me;const t=m.tpl&&TPL[m.tpl];return top('내 근무 리듬',{back:1})+`<div class="body">
   <p class="small muted" style="margin:0">실시간 근무표 대신 반복되는 리듬 블록을 골라요. 근무표를 캡처해 보낼 필요가 없어요.</p>
-  ${Object.entries(TPL).map(([k,x])=>{const p={tpl:k,todayIdx:0};return`<button class="card tap" data-act="tpl" data-v="${k}" aria-pressed="${m.tpl===k}" style="${m.tpl===k?'border-color:var(--off);box-shadow:0 0 0 1px var(--off)':''}">
+  ${Object.entries(TPL).filter(([k])=>k!=='custom').map(([k,x])=>{return`<button class="card tap" data-act="tpl" data-v="${k}" aria-pressed="${m.tpl===k}" style="${m.tpl===k?'border-color:var(--off);box-shadow:0 0 0 1px var(--off)':''}">
     <div class="row between"><h3>${x.name}</h3>${m.tpl===k?'<span class="tag o">선택됨</span>':''}</div><span class="small muted">${x.sub}</span>
     <div class="codes">${x.kind==='cycle'?x.codes.map(c=>`<span class="code ${REST.has(c)?'rest':''}">${c}</span>`).join(''):['월','화','수','목','금','토','일'].map((w,i)=>{const c=x.codes[(i+1)%7];return`<span class="code ${REST.has(c)?'rest':''}" title="${w}">${c}</span>`}).join('')}</div></button>`}).join('')}
+  <button class="card tap" data-act="tpl" data-v="custom" aria-pressed="${m.tpl==='custom'}" style="border-style:${m.tpl==='custom'?'solid':'dashed'};${m.tpl==='custom'?'border-color:var(--off);box-shadow:0 0 0 1px var(--off)':''}">
+    <div class="row between"><h3>직접 만들기</h3>${m.tpl==='custom'?'<span class="tag o">선택됨</span>':'<span class="tag">+</span>'}</div><span class="small muted">위에 내 근무표가 없으면 하루씩 출근 시각과 근무 시간을 정해요</span></button>
+  ${m.tpl==='custom'&&m.custom?customEditor():''}
   ${t&&t.kind==='cycle'?`<div class="sec">오늘은 사이클의 몇 번째 날인가요?</div><div class="codes">${t.codes.map((c,i)=>`<button class="code ${REST.has(c)?'rest':''} ${m.todayIdx===i?'today':''}" data-act="todayIdx" data-v="${i}" aria-pressed="${m.todayIdx===i}" style="border:0;width:34px;height:34px;font-size:14px">${c}</button>`).join('')}</div><p class="tiny muted" style="margin:0">${t.codes.map((c,i)=>i+1+'번째 '+c).join(' · ')}</p>`:''}
   ${t?`<div class="sec">앞으로 7일 미리보기</div><div class="strip">${[0,1,2,3,4,5,6].map(d=>`<span class="d ${weClass(d)}">${dlabel(d)} <b class="num">${esc(dayCode(m,d))}</b></span>${track(m,d)}`).join('')}</div>${axis()}<div class="legend"><span><i style="background:var(--work)"></i>근무</span><span><i style="background:var(--sleep)"></i>수면</span><span><i style="background:var(--off-soft)"></i>오프</span></div>`:''}
   ${S.tried==='rhythm'&&!t?`<p class="small" role="alert" style="color:var(--warn);margin:0">위에서 내 리듬 블록을 하나 골라 주세요.</p>`:''}
@@ -544,20 +588,26 @@ V.pricing=()=>top('멤버십',{back:1})+`<div class="body">
   ${PLANS.map(p=>`<div class="card plan"><div class="row between"><h3>${p.name}</h3>${p.k==='sub'?'<span class="tag o">추천</span>':''}</div><div><span class="p">${p.price}</span> <span class="muted small">/ ${p.unit}</span></div><span class="small muted">${p.desc}</span><button class="btn ${p.k==='sub'?'off':''}" data-act="pay" data-v="${p.k}">결제하기</button></div>`).join('')}
 </div>`;
 
+const REFS=['오승민 소개','심채영 소개','정연우 소개','지인 소개','SNS·커뮤니티','기타'];
 const FEAT=['리듬 블록 프로필','겹치는 오프 비교 캘린더','100% 서류 인증','3단계 점진적 오픈','수면시간 무알림 모드','오프피크 약속·제휴 공간','온콜 변경 (패널티 없음)'];
-let FB={by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false};
+let FB={name:'',ref:'',refEtc:'',by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false};
 /* ---------- Google Sheet hookup: a Google Form whose responses go to a Sheet in Drive.
    Paste the form's "pre-filled link" values here. Empty url = keep responses in this browser only. ---------- */
 const FORM={url:'https://docs.google.com/forms/d/e/1FAIpQLSc_Sqr5bkvewsYlyLXCRBcO6fkgo8fbVjS_qhxloAoSkzcThg/viewform',entries:{by:'entry.1920764542',acct:'entry.1738452892',group:'entry.438901281',job:'entry.14758122',sev:'entry.1519565470',miss:'entry.1343154177',pay:'entry.172053075',price:'entry.1090238688',feat:'entry.1870860199',lack:'entry.1317306030',email:'entry.1536678843',tpl:'entry.2039159227',steps:'entry.1250185909',plans:'entry.1029010785'}};  // entries: {by,acct,group,job,sev,miss,pay,price,feat,lack,email,tpl,steps,plans} -> 'entry.123456'
 const FLN_K={signup:'가입',rhythm:'리듬',viewedRec:'추천',interest:'관심',chat:'채팅',appt:'약속',oncall:'온콜변경',stage3:'연락처교환',pricing:'멤버십',feedback:'피드백'};
-function fbRow(){return{by:FB.by,acct:ACC||'',group:FB.group,job:FB.job,sev:FB.sev,miss:FB.miss,pay:FB.pay,price:FB.price,feat:FB.feat.join(', '),lack:FB.lack,email:FB.email,tpl:S.me.tpl?TPL[S.me.tpl].name:'',steps:Object.keys(S.steps).concat(['feedback']).filter((k,i,a)=>a.indexOf(k)===i).map(k=>FLN_K[k]||k).join(' > '),plans:S.plans.map(k=>({verify:'인증비',sub:'월 구독',vip:'VIP'}[k]||k)).join(', ')}}
+function refText(){if(!FB.ref)return'';if(FB.ref==='지인 소개')return FB.refEtc?`${FB.refEtc} 소개`:'지인 소개';if(FB.ref==='기타')return FB.refEtc?`기타: ${FB.refEtc}`:'기타';return FB.ref}
+function byText(){const r=refText(),n=(FB.name||'').trim();return [r?`소개: ${r}`:'',n?`이름: ${n}`:''].filter(Boolean).join(' · ')}
+function fbRow(){return{by:byText(),name:(FB.name||'').trim(),ref:refText(),acct:ACC||'',group:FB.group,job:FB.job,sev:FB.sev,miss:FB.miss,pay:FB.pay,price:FB.price,feat:FB.feat.join(', '),lack:FB.lack,email:FB.email,tpl:S.me.tpl?(S.me.tpl==='custom'?'직접: '+customSummary(S.me.custom):TPL[S.me.tpl].name):'',steps:Object.keys(S.steps).concat(['feedback']).filter((k,i,a)=>a.indexOf(k)===i).map(k=>FLN_K[k]||k).join(' > '),plans:S.plans.map(k=>({verify:'인증비',sub:'월 구독',vip:'VIP'}[k]||k)).join(', ')}}
 function fbHref(){if(!FORM.url)return'';const r=fbRow();const q=Object.entries(FORM.entries).filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,e])=>encodeURIComponent(e)+'='+encodeURIComponent(String(r[k])));return FORM.url.replace(/\/viewform.*$/,'/formResponse')+'?'+q.concat(['submit=Submit']).join('&')}
 function fbOK(){return !!(FB.group&&FB.sev&&FB.pay&&FB.price&&FB.agree)}
 
 V.feedback=()=>{const f=FB;const ok=f.group&&f.sev&&f.pay&&f.price&&f.agree;return top('테스트 피드백',{back:1})+`<div class="body">
   ${S.fbDone?`<div class="card"><h3>고맙습니다</h3><p class="small muted" style="margin:0">${S.fbDone==='sheet'?'응답을 팀 구글 시트로 보냈어요. 새 탭에 “응답이 기록되었습니다”가 보이면 완료예요. 그 탭은 닫아도 돼요.':'응답이 이 브라우저에 저장됐어요.'}</p><button class="btn ghost" data-act="tab" data-v="off">앱으로 돌아가기</button></div>`:`
   <p class="small muted" style="margin:0">2분이면 끝나요. 응답은 수업 과제의 분석에만 쓰여요.</p>
-  <label class="f">진행자<select id="fb_by"><option value="">선택</option>${['오승민','심채영','정연우','혼자 응답'].map(x=>`<option ${f.by===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="f">이름 또는 닉네임 (선택)<input type="text" id="fb_name" maxlength="40" value="${esc(f.name)}" placeholder="예: 김민지, 민지"></label>
+  <div class="sec">어떻게 참여하게 되셨나요? (선택)</div>
+  <div class="chips">${REFS.map(x=>chip('fb_ref',x,f.ref===x)).join('')}</div>
+  ${f.ref==='지인 소개'||f.ref==='기타'?`<label class="f">${f.ref==='지인 소개'?'소개해 준 사람 이름':'직접 입력'}<input type="text" id="fb_refEtc" maxlength="40" value="${esc(f.refEtc)}" placeholder="${f.ref==='지인 소개'?'예: 오승민':'예: 학교 커뮤니티 글'}"></label>`:''}
   <div class="sec">1. 직군</div><div class="chips">${['A 초고밀도 격무','B 특수 교대','C 비정형 연구','D 유연·프리랜서','해당 없음'].map(x=>chip('fb_group',x,f.group===x)).join('')}</div>
   <label class="f">세부 직종 (선택)<input type="text" id="fb_job" value="${esc(f.job)}" placeholder="예: 대학병원 간호사"></label>
   <div class="sec">2. 근무 시간 때문에 만남이 어려운 정도</div><div class="chips">${['1','2','3','4','5'].map(x=>chip('fb_sev',x,f.sev===x,x+(x==='1'?' 전혀':x==='5'?' 매우':''))).join('')}</div>
@@ -658,7 +708,10 @@ const ACT={
   want:(v)=>{S.me.want=v;render()},
   doc:(v)=>{S.me.doc=v;render()},
   submitDoc:()=>{if(missSignup().length){S.tried='signup';render();return}S.tried=null;step('signup');go('verify');later(2600,()=>{S.me.verified=true;S.toast='서류 승인이 끝났어요. 인증 배지가 붙었어요.';later(2600,()=>{S.toast=null})})},
-  tpl:(v)=>{S.me.tpl=v;S.me.todayIdx=0;render()},
+  tpl:(v)=>{S.me.tpl=v;S.me.todayIdx=0;if(v==='custom'&&!S.me.custom)S.me.custom=CUSTOM_DEFAULT();syncCustom();render()},
+  cuMode:(v)=>{S.me.custom.mode=v;S.me.todayIdx=0;syncCustom();render()},
+  cuLen:(v)=>{S.me.custom.len=+v;if(S.me.todayIdx>=+v)S.me.todayIdx=0;syncCustom();render()},
+  cuOff:(v)=>{const [i,o]=v.split('|');S.me.custom.days[+i].off=o==='1';syncCustom();render()},
   todayIdx:(v)=>{S.me.todayIdx=+v;render()},
   tagv:(v)=>{const [k,o]=v.split('|');S.me.tags[k]=o;render()},
   valv:(v)=>{const [k,o]=v.split('|');S.me.vals[k]=o;render()},
@@ -681,30 +734,34 @@ const ACT={
   quiet:()=>{S.quiet=!S.quiet;render()},
   pay:(v)=>{S.plans.push(v);queueSession();S.sheet={k:'pay',plan:v};render()},
   closeSheet:()=>{S.sheet=null;render()},
+  fb_ref:(v)=>{FB.ref=FB.ref===v?'':v;render()},
   fb_group:(v)=>{FB.group=v;render()},fb_sev:(v)=>{FB.sev=v;render()},fb_pay:(v)=>{FB.pay=v;render()},fb_price:(v)=>{FB.price=v;render()},
   fb_feat:(v)=>{const i=FB.feat.indexOf(v);i>=0?FB.feat.splice(i,1):FB.feat.push(v);render()},
-  sendFb:async()=>{if(!(FB.group&&FB.sev&&FB.pay&&FB.price&&FB.agree)){S.tried='feedback';render();return}S.tried=null;step('feedback');const r={by:FB.by,group:FB.group,job:FB.job,sev:+FB.sev,miss:FB.miss===''?null:+FB.miss,pay:FB.pay,price:FB.price,feat:FB.feat.slice(),lack:FB.lack,email:FB.email};const w=await saveResponse(r);await saveSession();S.fbDone=w;render()},
+  sendFb:async()=>{if(!(FB.group&&FB.sev&&FB.pay&&FB.price&&FB.agree)){S.tried='feedback';render();return}S.tried=null;step('feedback');const r={by:byText(),name:(FB.name||'').trim(),ref:refText(),group:FB.group,job:FB.job,sev:+FB.sev,miss:FB.miss===''?null:+FB.miss,pay:FB.pay,price:FB.price,feat:FB.feat.slice(),lack:FB.lack,email:FB.email};const w=await saveResponse(r);await saveSession();S.fbDone=w;render()},
   admin:()=>{go('admin');loadAdmin()},
   atab:(v)=>{S.adminTab=v;render();if(v==='results')loadAdmin()},
   reload:()=>loadAdmin(),
   qa:(v)=>{const [n,r]=v.split('|');QS[n]=r;render()},
-  csv:async()=>{const a=adminData();const cols=['at','by','group','job','sev','miss','pay','price','feat','lack','email','tpl','steps','plans'];
+  csv:async()=>{const a=adminData();const cols=['at','name','ref','by','group','job','sev','miss','pay','price','feat','lack','email','tpl','steps','plans'];
     const q=s=>'"'+String(s==null?'':Array.isArray(s)?s.join('; '):s).replace(/"/g,'""')+'"';
     const text=[cols.join(',')].concat(a.resp.map(r=>cols.map(c=>q(c==='at'?new Date(r.at).toISOString():r[c])).join(','))).join('\n');
     const box=document.getElementById('csvbox');
     try{await navigator.clipboard.writeText(text);toast(`${a.resp.length}명 응답을 CSV로 복사했어요.`)}catch(e){box.hidden=false;box.value=text;box.focus();box.select();toast('아래 칸의 내용을 복사해 주세요.')}},
   authMode:()=>{AUTH.mode=AUTH.mode==='signup'?'login':'signup';AUTH.err='';const i=document.getElementById('auth_id');if(i)AUTH.id=i.value;render()},
   logout:()=>logout(),
-  reset:()=>{S.matches={};S.steps={};S.plans=[];S.fbDone=false;S.me={nick:'',want:'상관없음',group:'',job:'',doc:'',file:'',verified:false,tpl:'',todayIdx:0,tags:{},vals:{}};FB={by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false};S.prev=[];go('start')}
+  reset:()=>{delete TPL.custom;S.matches={};S.steps={};S.plans=[];S.fbDone=false;S.me={nick:'',want:'상관없음',group:'',job:'',doc:'',file:'',verified:false,tpl:'',todayIdx:0,tags:{},vals:{}};FB={by:'',group:'',job:'',sev:'',miss:'',pay:'',price:'',feat:[],lack:'',email:'',agree:false};S.prev=[];go('start')}
 };
 $app.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||!$app.contains(t))return;if(t.classList.contains('scrim')&&e.target!==t)return;if(t.dataset.act==='sendFbLink'){if(!fbOK()){e.preventDefault();S.tried='feedback';render();return}t.href=fbHref();S.tried=null;step('feedback');const r=fbRow();saveResponse(Object.assign({},r,{sev:+FB.sev,miss:FB.miss===''?null:+FB.miss,feat:FB.feat.slice(),sheet:true}));saveSession();setTimeout(()=>{S.fbDone='sheet';render()},300);return}const f=ACT[t.dataset.act];if(f){e.preventDefault();f(t.dataset.v)}});
 $app.addEventListener('input',e=>{const id=e.target.id;setTimeout(()=>{const l=document.getElementById('fbLink');if(l)l.href=fbHref()},0);
   if(id==='nick'){S.me.nick=e.target.value}
   if(id==='auth_id')AUTH.id=e.target.value;
+  if(id==='fb_name')FB.name=e.target.value; if(id==='fb_refEtc')FB.refEtc=e.target.value;
   if(id==='fb_job')FB.job=e.target.value; if(id==='fb_miss')FB.miss=e.target.value; if(id==='fb_lack')FB.lack=e.target.value; if(id==='fb_email')FB.email=e.target.value});
 $app.addEventListener('change',e=>{const id=e.target.id;
+  const cu=id.match(/^cu(S|L)_(\d+)$/);if(cu&&S.me.custom){S.me.custom.days[+cu[2]][cu[1]==='S'?'start':'len']=+e.target.value;syncCustom();render()}
+  if(id==='cuBed'&&S.me.custom){S.me.custom.bed=+e.target.value;syncCustom();render()}
+  if(id==='cuSleep'&&S.me.custom){S.me.custom.sleep=+e.target.value;syncCustom();render()}
   if(id==='file'){const f=e.target.files&&e.target.files[0];S.me.file=f?f.name:'';render()}
-  if(id==='fb_by'){FB.by=e.target.value}
   if(id==='fb_agree'){FB.agree=e.target.checked;render()}});
 $app.addEventListener('submit',e=>{e.preventDefault();if(e.target.dataset.form==='auth'){doAuth();return}const i=document.getElementById('msg');const v=(i&&i.value||'').trim();if(v)sendMsg(v)});
 window.onoffDemo={S,go,render,ACT};
